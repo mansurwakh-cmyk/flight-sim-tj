@@ -1,0 +1,83 @@
+name: Build APK and IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build release APK
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
+        run: cd android && ./gradlew assembleRelease
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/MyLife.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mylife-apk
+          path: dist/MyLife.apk
+          if-no-files-found: error
+
+  ios:
+    name: Build iOS IPA
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build signed IPA with EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx eas-cli init --non-interactive --force
+          npx eas-cli build --platform ios --profile preview --non-interactive --wait --json > eas-result.json
+          BUILD_ID=$(node -e "const fs=require('fs'); const r=JSON.parse(fs.readFileSync('eas-result.json','utf8')); console.log(Array.isArray(r) ? r[0].id : r.id)")
+          test -n "$BUILD_ID"
+          npx eas-cli build:download --id "$BUILD_ID" --output ./MyLife.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mylife-ipa
+          path: MyLife.ipa
+          if-no-files-found: error
