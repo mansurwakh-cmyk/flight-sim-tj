@@ -48,7 +48,7 @@ jobs:
 
   ios:
     name: Build iOS IPA
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -63,19 +63,31 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Build signed IPA with EAS
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Generate iOS project
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install CocoaPods
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "::error::EXPO_TOKEN secret is missing. Add it in Settings > Secrets and variables > Actions."
-            exit 1
-          fi
-          npx eas-cli init --non-interactive --force
-          npx eas-cli build --platform ios --profile preview --non-interactive --wait --json > eas-result.json
-          BUILD_ID=$(node -e "const fs=require('fs'); const r=JSON.parse(fs.readFileSync('eas-result.json','utf8')); console.log(Array.isArray(r) ? r[0].id : r.id)")
-          test -n "$BUILD_ID"
-          npx eas-cli build:download --id "$BUILD_ID" --output ./MyLife.ipa
+          cd ios
+          pod install
+
+      - name: Build unsigned IPA
+        run: |
+          mkdir -p build
+          xcodebuild \
+            -workspace ios/MyLife.xcworkspace \
+            -scheme MyLife \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/MyLife.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            archive
+          mkdir -p build/Payload
+          cp -R build/MyLife.xcarchive/Products/Applications/MyLife.app build/Payload/
+          cd build
+          zip -qry ../MyLife.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:

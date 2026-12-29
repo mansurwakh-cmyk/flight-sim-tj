@@ -8,9 +8,8 @@ finishes, download:
 - `mylife-apk` for Android
 - `mylife-ipa` for iOS
 
-The iOS build requires an Expo account and a paid Apple Developer account.
-Add `EXPO_TOKEN` to the repository as a GitHub Actions secret.
-For Apple signing, choose to let Expo manage credentials on the first build.
+The iOS artifact is unsigned. It can be signed later with an Apple certificate and
+provisioning profile.
 
 ## Local development
 
